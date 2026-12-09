@@ -11,6 +11,11 @@
   .meta { font-size: 12px; color: #666; margin-bottom: 10px; }
   .bad { color: #c62828; font-weight: 600; }
   .auto { color: #999; }
+  #detail .dh { font-weight: 600; margin-bottom: 2px; }
+  #detail .subj { margin-top: 8px; padding: 8px; background: #f5f6f8; border-radius: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; line-height: 1.5; }
+  #detail .sl { font-family: -apple-system, sans-serif; color: #888; font-size: 11px; margin-bottom: 2px; }
+  #detail .se { color: #c62828; font-weight: 600; }
+  #detail .si { color: #aaa; }
   table { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 12px; }
   th { font-weight: 600; font-size: 11px; color: #555; padding: 4px 0; }
   th.br, td.br { width: 54px; text-align: left; }
@@ -24,7 +29,7 @@
   .tx { font-size: 13px; font-weight: 600; }
   .at { font-size: 10px; color: #777; }
   td.ng .at { color: #b71c1c; }
-  #detail { margin-top: 10px; background: #fff; padding: 10px 12px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; word-break: break-all; display: none; }
+  #detail { margin-top: 10px; background: #fff; padding: 10px 12px; border-radius: 8px; font-size: 13px; word-break: break-all; display: none; }
   .legend { font-size: 11px; color: #777; margin-top: 10px; line-height: 1.6; }
 
   /* 標題列的「更新中」指示 */
@@ -131,9 +136,25 @@
   function showDetail(row, i, c) {
     const d = document.getElementById('detail');
     d.style.display = 'block';
-    d.textContent = row.br + (row.name ? ' ' + row.name : '') + '｜' + V.cols[i] + '\n' +
-      '營業日：' + c.tx + '\n收信：' + c.at + '\n狀態：' + (c.ok ? '正常' : '異常') +
-      (c.detail ? '\n明細：' + c.detail : '');
+    d.textContent = '';
+    d.appendChild(el('div', 'dh', row.br + (row.name ? ' ' + row.name : '') + '｜' + V.cols[i]));
+    d.appendChild(el('div', '', '營業日：' + c.tx + '　狀態：' + (c.ok ? '正常' : '異常')));
+    if (c.detail) d.appendChild(el('div', c.ok ? '' : 'bad', c.detail));
+    (c.subjects || []).forEach(s => {
+      const box = el('div', 'subj');
+      box.appendChild(el('div', 'sl', s.label + '　' + s.at));
+      // EDW 主旨很長：每個項目一行；Error 項目標紅
+      const parts = /,(put|send) /i.test(s.subj) ? s.subj.split(',') : [s.subj];
+      const IGNORED = ['put EFS Error', 'Send NBC Error'];
+      parts.forEach(p => {
+        const t = p.trim();
+        if (IGNORED.includes(t)) box.appendChild(el('div', 'si', t + '（已略過）'));
+        else box.appendChild(el('div', /error|fail/i.test(t) ? 'se' : '', t));
+      });
+      d.appendChild(box);
+    });
+    if (!c.subjects || !c.subjects.length) d.appendChild(el('div', 'sl', '（主旨會在下一封通知進來後顯示）'));
+    d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   async function load() {
