@@ -10,6 +10,7 @@
   h1 { font-size: 17px; margin: 0 0 2px; }
   .meta { font-size: 12px; color: #666; margin-bottom: 10px; }
   .bad { color: #c62828; font-weight: 600; }
+  .auto { color: #999; }
   table { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 12px; }
   th { font-weight: 600; font-size: 11px; color: #555; padding: 4px 0; }
   th.br, td.br { width: 54px; text-align: left; }
@@ -25,24 +26,48 @@
   td.ng .at { color: #b71c1c; }
   #detail { margin-top: 10px; background: #fff; padding: 10px 12px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; word-break: break-all; display: none; }
   .legend { font-size: 11px; color: #777; margin-top: 10px; line-height: 1.6; }
+
+  /* 標題列的「更新中」指示 */
+  .head { display: flex; align-items: center; gap: 8px; }
+  #sync { display: none; align-items: center; gap: 5px; font-size: 11px; color: #1a73e8; }
+  #sync.on { display: inline-flex; }
+  #sync i { width: 10px; height: 10px; border: 2px solid #c6dafc; border-top-color: #1a73e8; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 第一次載入的骨架畫面 */
+  td.sk { background: linear-gradient(90deg, #eceef1 25%, #f7f8fa 50%, #eceef1 75%); background-size: 200% 100%; animation: shimmer 1.2s ease-in-out infinite; height: 34px; cursor: default; }
+  .skt { display: inline-block; width: 70%; height: 10px; border-radius: 4px; }
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+  /* 資料更新時淡入 */
+  #t { transition: opacity .25s; }
+  #t.dim { opacity: .55; }
 </style>
 </head>
 <body>
-  <h1>FGBS 通知 Dashboard</h1>
+  <div class="head"><h1>FGBS 通知 Dashboard</h1><span id="sync"><i></i>更新中</span></div>
   <div class="meta" id="meta"></div>
   <table id="t"></table>
   <div id="detail"></div>
   <div class="legend">
     綠＝正常　紅＝異常　—＝無資料<br>
     格子：大字＝營業日，小字＝收信時間。點格子看明細。<br>
-    已視為正常：put EFS Error、Send NBC Error
+    已視為正常：put EFS Error、Send NBC Error<br>
+    網頁開著會每分鐘自動更新，從背景切回來也會立即更新。
   </div>
 
 <script>
   // Apps Script 網頁應用程式網址（資料來源）
   const API = 'https://script.google.com/macros/s/AKfycbw1YAV1I7VZtNeOQyl_ayg2vOz3KMuCwa-KmszV_45WeRPsnhBJa2cHIUZXXIiJLeZY/exec?format=json';
 
-  let V = { cols: [], rows: [], bad: 0, stale: false, lastScan: '載入中…' };
+  const CACHE_KEY = 'fgbs_dashboard_v1';
+  const COLS = ['EDW', 'CD', 'DB備份', 'Actimize', 'Transfer Doc'];
+  const BRANCHES = [['901','LA'],['902','NY'],['903','LD'],['905','HK'],['907','SG'],['909','CN'],['910','HCM'],
+                    ['913','MO'],['914','SYD'],['915',''],['916',''],['917',''],['918','MNL']];
+
+  // 先顯示上次存下的資料（秒開），沒有的話顯示骨架畫面
+  let V = null;
+  try { V = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (e) {}
   let selected = null;
 
   function el(tag, cls, text) {
@@ -51,9 +76,29 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  // 第一次（沒有快取）時的骨架：表格框架 + 閃動色塊
+  function renderSkeleton() {
+    document.getElementById('meta').textContent = '載入中…';
+    const t = document.getElementById('t');
+    t.textContent = '';
+    const hr = el('tr');
+    hr.appendChild(el('th', 'br', '分行'));
+    COLS.forEach(c => hr.appendChild(el('th', '', c)));
+    t.appendChild(hr);
+    BRANCHES.forEach(([br, name]) => {
+      const tr = el('tr');
+      const b = el('td', 'br', br);
+      if (name) b.appendChild(el('small', '', name));
+      tr.appendChild(b);
+      COLS.forEach(() => tr.appendChild(el('td', 'c sk')));
+      t.appendChild(tr);
+    });
+  }
+
   function render() {
     const meta = document.getElementById('meta');
     meta.textContent = '最後更新 ' + V.lastScan + '　';
+    meta.appendChild(el('span', 'auto', '· 每分鐘自動更新　'));
     if (V.stale) meta.appendChild(el('span', 'bad', '⚠ 更新已停止，資料可能不是最新　'));
     if (V.bad) meta.appendChild(el('span', 'bad', '異常 ' + V.bad + ' 項'));
     else meta.appendChild(el('span', '', '全部正常'));
@@ -92,18 +137,33 @@
   }
 
   async function load() {
+    const sync = document.getElementById('sync');
+    sync.classList.add('on');
     try {
       const res = await fetch(API, { credentials: 'omit', cache: 'no-store' });
-      V = await res.json();
+      const data = await res.json();
+      V = data;
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+      render();
     } catch (e) {
-      V.stale = true;
-      V.lastScan = (V.lastScan || '') + '（連線失敗，稍後重試）';
+      if (V) {
+        V.stale = true;
+        render();
+        document.getElementById('meta').appendChild(el('span', 'bad', '（連線失敗，稍後重試）'));
+      } else {
+        document.getElementById('meta').textContent = '連線失敗，稍後自動重試…';
+      }
+    } finally {
+      sync.classList.remove('on');
     }
-    render();
   }
 
+  if (V && V.rows) render(); else renderSkeleton();
   load();
   setInterval(load, 60000);
+  // 手機切回這個畫面時立刻更新（背景時計時器會被暫停）
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) load(); });
 </script>
 </body>
 </html>
