@@ -149,7 +149,8 @@
       parts.forEach(p => {
         const t = p.trim();
         if (IGNORED.includes(t)) box.appendChild(el('div', 'si', t + '（已略過）'));
-        else box.appendChild(el('div', /error|fail/i.test(t) ? 'se' : '', t));
+        // ERROR_CODE:0000 是成功代碼，不標紅
+        else box.appendChild(el('div', /error|fail/i.test(t.replace(/ERROR_CODE:0000/gi, '')) ? 'se' : '', t));
       });
       d.appendChild(box);
     });
