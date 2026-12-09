@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FGBS 通知 Dashboard</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta charset="utf-8">
+<style>
+  body { font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; margin: 0; padding: 12px; background: #f5f6f8; color: #1f2328; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  .meta { font-size: 12px; color: #666; margin-bottom: 10px; }
+  .bad { color: #c62828; font-weight: 600; }
+  table { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 12px; }
+  th { font-weight: 600; font-size: 11px; color: #555; padding: 4px 0; }
+  th.br, td.br { width: 54px; text-align: left; }
+  td.br { font-weight: 600; font-size: 12px; line-height: 1.2; }
+  td.br small { display: block; font-weight: 400; color: #888; font-size: 10px; }
+  td.c { text-align: center; padding: 5px 0; border-radius: 6px; background: #fff; cursor: pointer; }
+  td.ok { background: #e7f5ea; }
+  td.ng { background: #fdecea; color: #b71c1c; }
+  td.na { color: #bbb; cursor: default; }
+  td.sel { outline: 2px solid #1a73e8; }
+  .tx { font-size: 13px; font-weight: 600; }
+  .at { font-size: 10px; color: #777; }
+  td.ng .at { color: #b71c1c; }
+  #detail { margin-top: 10px; background: #fff; padding: 10px 12px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; word-break: break-all; display: none; }
+  .legend { font-size: 11px; color: #777; margin-top: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <h1>FGBS 通知 Dashboard</h1>
+  <div class="meta" id="meta"></div>
+  <table id="t"></table>
+  <div id="detail"></div>
+  <div class="legend">
+    綠＝正常　紅＝異常　—＝無資料<br>
+    格子：大字＝營業日，小字＝收信時間。點格子看明細。<br>
+    已視為正常：put EFS Error、Send NBC Error
+  </div>
+
+<script>
+  // Apps Script 網頁應用程式網址（資料來源）
+  const API = 'https://script.google.com/macros/s/AKfycbw1YAV1I7VZtNeOQyl_ayg2vOz3KMuCwa-KmszV_45WeRPsnhBJa2cHIUZXXIiJLeZY/exec?format=json';
+
+  let V = { cols: [], rows: [], bad: 0, stale: false, lastScan: '載入中…' };
+  let selected = null;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function render() {
+    const meta = document.getElementById('meta');
+    meta.textContent = '最後更新 ' + V.lastScan + '　';
+    if (V.stale) meta.appendChild(el('span', 'bad', '⚠ 更新已停止，資料可能不是最新　'));
+    if (V.bad) meta.appendChild(el('span', 'bad', '異常 ' + V.bad + ' 項'));
+    else meta.appendChild(el('span', '', '全部正常'));
+
+    const t = document.getElementById('t');
+    t.textContent = '';
+    const hr = el('tr');
+    hr.appendChild(el('th', 'br', '分行'));
+    V.cols.forEach(c => hr.appendChild(el('th', '', c)));
+    t.appendChild(hr);
+
+    V.rows.forEach(row => {
+      const tr = el('tr');
+      const b = el('td', 'br', row.br);
+      if (row.name) b.appendChild(el('small', '', row.name));
+      tr.appendChild(b);
+      row.cells.forEach((c, i) => {
+        const key = row.br + '|' + i;
+        if (!c) { tr.appendChild(el('td', 'c na', '—')); return; }
+        const td = el('td', 'c ' + (c.ok ? 'ok' : 'ng') + (selected === key ? ' sel' : ''));
+        td.appendChild(el('div', 'tx', c.tx));
+        td.appendChild(el('div', 'at', c.at.slice(6)));
+        td.onclick = () => { selected = key; showDetail(row, i, c); render(); };
+        tr.appendChild(td);
+      });
+      t.appendChild(tr);
+    });
+  }
+
+  function showDetail(row, i, c) {
+    const d = document.getElementById('detail');
+    d.style.display = 'block';
+    d.textContent = row.br + (row.name ? ' ' + row.name : '') + '｜' + V.cols[i] + '\n' +
+      '營業日：' + c.tx + '\n收信：' + c.at + '\n狀態：' + (c.ok ? '正常' : '異常') +
+      (c.detail ? '\n明細：' + c.detail : '');
+  }
+
+  async function load() {
+    try {
+      const res = await fetch(API, { credentials: 'omit', cache: 'no-store' });
+      V = await res.json();
+    } catch (e) {
+      V.stale = true;
+      V.lastScan = (V.lastScan || '') + '（連線失敗，稍後重試）';
+    }
+    render();
+  }
+
+  load();
+  setInterval(load, 60000);
+</script>
+</body>
+</html>
