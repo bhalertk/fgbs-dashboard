@@ -24,6 +24,8 @@
   td.c { text-align: center; padding: 5px 0; border-radius: 6px; background: #fff; cursor: pointer; }
   td.ok { background: #e7f5ea; }
   td.ng { background: #fdecea; color: #b71c1c; }
+  td.pt { background: #fff6dc; color: #8a6100; }
+  td.pt .at { color: #a07a1a; }
   td.na { color: #bbb; cursor: default; }
   td.sel { outline: 2px solid #1a73e8; }
   .tx { font-size: 13px; font-weight: 600; }
@@ -55,7 +57,7 @@
   <table id="t"></table>
   <div id="detail"></div>
   <div class="legend">
-    綠＝正常　紅＝異常　—＝無資料<br>
+    綠＝正常　黃＝只收到部分（Actimize 的 Backup／Summary 缺一）　紅＝異常　—＝無資料<br>
     格子：大字＝營業日，小字＝收信時間。點格子看明細。<br>
     已視為正常：put EFS Error、Send NBC Error<br>
     網頁開著會每分鐘自動更新，從背景切回來也會立即更新。
@@ -123,7 +125,7 @@
       row.cells.forEach((c, i) => {
         const key = row.br + '|' + i;
         if (!c) { tr.appendChild(el('td', 'c na', '—')); return; }
-        const td = el('td', 'c ' + (c.ok ? 'ok' : 'ng') + (selected === key ? ' sel' : ''));
+        const td = el('td', 'c ' + (c.partial ? 'pt' : (c.ok ? 'ok' : 'ng')) + (selected === key ? ' sel' : ''));
         td.appendChild(el('div', 'tx', c.tx));
         td.appendChild(el('div', 'at', c.at.slice(6)));
         td.onclick = () => { selected = key; showDetail(row, i, c); render(); };
@@ -138,7 +140,7 @@
     d.style.display = 'block';
     d.textContent = '';
     d.appendChild(el('div', 'dh', row.br + (row.name ? ' ' + row.name : '') + '｜' + V.cols[i]));
-    d.appendChild(el('div', '', '營業日：' + c.tx + '　狀態：' + (c.ok ? '正常' : '異常')));
+    d.appendChild(el('div', '', '營業日：' + c.tx + '　狀態：' + (c.partial ? '只收到部分' : (c.ok ? '正常' : '異常'))));
     if (c.detail) d.appendChild(el('div', c.ok ? '' : 'bad', c.detail));
     (c.subjects || []).forEach(s => {
       const box = el('div', 'subj');
